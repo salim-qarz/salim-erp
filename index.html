@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>SALIM MARKET — Yagona ERP & POS Ekotizimi</title>
+<meta name="theme-color" content="#EE1C24" />
+<script src="https://cloudflare.com"></script>
+<script src="https://cloudflare.com"></script>
+<script src="https://cloudflare.com"></script>
+<script src="https://jsdelivr.net"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; min-height: 100%; background: #F3EEEC; color: #1C1210; font-family: system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
+  input, select, button, textarea { font-family: inherit; }
+  @media print {
+    body * { visibility: hidden; }
+    #print-area, #print-area * { visibility: visible; }
+    #print-area { position: absolute; left: 0; top: 0; width: 80mm; padding: 2mm; background: #fff; color: #000; display: block !important; }
+  }
+</style>
+</head>
+<body>
+<div id="root"><div style="padding:40px;text-align:center;color:#6E625F;font-weight:600;">⏳ SALIM MARKET yuklanmoqda...</div></div>
+
+<script>
+const SUPABASE_URL = "https://supabase.co";
+const SUPABASE_KEY = "sb_publishable_7iIZqX_qiCmYAHKoOKCFDA__ArIdg-U";
+window.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+</script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useMemo } = React;
+
+const C = {
+  bg: "#F3EEEC", surface: "#FFFFFF", ink: "#1C1210", inkSoft: "#6E625F", line: "#E9DCD8",
+  primary: "#EE1C24", primaryDark: "#A80F17", primarySoft: "#FFE1DF",
+  gold: "#D9A400", goldSoft: "#FFF3CC", green: "#1F9254", greenSoft: "#E7F5EC",
+  blue: "#2F6FED", blueSoft: "#E8F0FE", danger: "#D32F2F", dangerSoft: "#FBE0DD",
+};
+const MONO = "monospace";
+const DECIMAL_UNITS = ["kg", "litr"];
+const UNITS = ["dona", "kg", "litr", "quti", "blok", "metr", "paket"];
+const OFFLINE_QUEUE_KEY = "salim_erp_offline_queue_v2";
+const CACHE_KEY = "salim_erp_cache_v2";
+
+const fmt = (n) => Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " soʻm";
+const fmtQty = (q, u) => DECIMAL_UNITS.includes(u) ? (Math.round(q * 1000) / 1000).toString() : Math.round(q).toString();
+const uid = (p) => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const effectivePrice = (p, customPrice) => {
+  const base = customPrice != null ? +customPrice : +p.price;
+  return p.discount_percent > 0 ? Math.round(base * (1 - p.discount_percent / 100)) : base;
+};
+const daysUntilExpiry = (exp) => {
+  if (!exp) return null;
+  const diff = new Date(exp + "T23:59:59").getTime() - Date.now();
+  return Math.ceil(diff / 86400000);
+};
+
+function beep(freq = 880, times = 1) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < times; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = freq;
+      const t = ctx.currentTime + i * 0.18;
+      g.gain.setValueAtTime(0.2, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.start(t); o.stop(t + 0.15);
+    }
+  } catch (e) {}
+}
+
+function Btn({ children, onClick, variant = "primary", style, disabled }) {
+  const styles = {
+    primary: { background: `linear-gradient(135deg, ${C.primary}, ${C.primaryDark})`, color: "#fff" },
+    green: { background: C.green, color: "#fff" },
+    gold: { background: `linear-gradient(135deg, #FFD966, ${C.gold})`, color: "#3A2400" },
+    dark: { background: C.ink, color: "#fff" },
+    ghost: { background: "#fff", color: C.ink, border: `1.5px solid ${C.line}` },
+    danger: { background: C.dangerSoft, color: C.danger },
+  };
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} style={{
+      fontWeight: 700, fontSize: 13.5, padding: "10px 14px", borderRadius: 11, border: "none",
+      cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1,
+      display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+      ...styles[variant], ...style,
+    }}>{children}</button>
+  );
+}
+
+function Modal({ title, onClose, children, width = 460 }) {
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(28,18,16,0.55)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: C.surface, borderRadius: 18, padding: 20, width: "100%", maxWidth: width, maxHeight: "90vh", overflowY: "auto" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, borderBottom: `1px solid ${C.line}`, paddingBottom: 10 }}>
+          <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 800 }}>{title}</h3>
+          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 22, cursor: "pointer", color: C.inkSoft }}>×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const inp = { width: "100%", padding: "10px 12px", borderRadius: 10, border: `1.5px solid ${C.line}`, fontSize: 14.5, background: "#fff", color: C.ink };
