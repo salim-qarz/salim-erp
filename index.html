@@ -106,3 +106,219 @@ function Modal({ title, onClose, children, width = 460 }) {
 }
 
 const inp = { width: "100%", padding: "10px 12px", borderRadius: 10, border: `1.5px solid ${C.line}`, fontSize: 14.5, background: "#fff", color: C.ink };
+function SalimERP() {
+  const [ready, setReady] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [offlineQueue, setOfflineQueue] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]"); } catch { return []; }
+  });
+
+  const [branches, setBranches] = useState([]);
+  const [activeBranchId, setActiveBranchId] = useState("branch_main");
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [stocks, setStocks] = useState([]);
+  const [debtors, setDebtors] = useState([]);
+  const [cards, setCards] = useState([]);
+  const [staffList, setStaffList] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [vouchers, setVouchers] = useState([]);
+  const [draws, setDraws] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [settings, setSettings] = useState({ cashback_percent: "1", raffle_threshold: "200000", raffle_voucher_amount: "200000", raffle_voucher_days: "30", expiry_alert_days: "5", auto_discount_percent: "20" });
+
+  const [user, setUser] = useState(null);
+  const [pinUser, setPinUser] = useState(null);
+  const [pinVal, setPinVal] = useState("");
+  const [tab, setTab] = useState("sotish");
+  const [toast, setToast] = useState(null);
+
+  const [cart, setCart] = useState([]);
+  const [search, setSearch] = useState("");
+  const [catFilter, setCatFilter] = useState("");
+  const [scaleItem, setScaleItem] = useState(null);
+  const [selectedCard, setSelectedCard] = useState(null);
+  const [selectedDebtor, setSelectedDebtor] = useState(null);
+  const [custSearch, setCustSearch] = useState("");
+  const [showCustModal, setShowCustModal] = useState(false);
+  const [payModal, setPayModal] = useState(false);
+  const [payType, setPayType] = useState("naqd");
+  const [useCashback, setUseCashback] = useState(false);
+  const [voucherCodeInput, setVoucherCodeInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [lastReceipt, setLastReceipt] = useState(null);
+
+  const [prodModal, setProdModal] = useState(null);
+  const [kirimItems, setKirimItems] = useState([]);
+  const [kirimBarcode, setKirimBarcode] = useState("");
+  const [kirimSupplier, setKirimSupplier] = useState("");
+  const [debtModal, setDebtModal] = useState(null);
+  const [newBranchName, setNewBranchName] = useState("");
+  const [newBranchAddr, setNewBranchAddr] = useState("");
+
+  const notify = (msg, kind = "ok") => {
+    setToast({ msg, kind });
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  async function logAudit(action_type, details, amount = 0) {
+    const row = { branch_id: activeBranchId, cashier_name: user?.name || "Noma'lum", action_type, details, amount };
+    setAuditLogs((prev) => [{ id: Date.now(), ts: new Date().toISOString(), ...row }, ...prev]);
+    if (navigator.onLine) await window.sb.from("audit_logs").insert(row).catch(() => {});
+  }
+
+  async function loadAll() {
+    try {
+      const [bRes, cRes, pRes, sRes, dRes, cardRes, stRes, saleRes, ordRes, vRes, drRes, audRes, setRes] = await Promise.all([
+        window.sb.from("branches").select("*").order("created_at"),
+        window.sb.from("categories").select("*").order("sort_order"),
+        window.sb.from("products").select("*").order("name"),
+        window.sb.from("branch_stocks").select("*"),
+        window.sb.from("debtors").select("*").order("balance", { ascending: false }),
+        window.sb.from("loyalty_cards").select("*"),
+        window.sb.from("pos_staff").select("*").eq("is_active", true),
+        window.sb.from("sales").select("*").order("ts", { ascending: false }).limit(300),
+        window.sb.from("online_orders").select("*").order("ts", { ascending: false }).limit(100),
+        window.sb.from("vouchers").select("*").order("created_ts", { ascending: false }),
+        window.sb.from("raffle_draws").select("*").order("ts", { ascending: false }),
+        window.sb.from("audit_logs").select("*").order("ts", { ascending: false }).limit(100),
+        window.sb.from("pos_settings").select("*"),
+      ]);
+      if (bRes.data?.length) setBranches(bRes.data);
+      if (cRes.data) setCategories(cRes.data.map((x) => x.name));
+      if (pRes.data) setProducts(pRes.data);
+      if (sRes.data) setStocks(sRes.data);
+      if (dRes.data) setDebtors(dRes.data);
+      if (cardRes.data) setCards(cardRes.data);
+      if (stRes.data) setStaffList(stRes.data);
+      if (saleRes.data) setSales(saleRes.data);
+      if (ordRes.data) setOrders(ordRes.data);
+      if (vRes.data) setVouchers(vRes.data);
+      if (drRes.data) setDraws(drRes.data);
+      if (audRes.data) setAuditLogs(audRes.data);
+      if (setRes.data) {
+        const obj = {};
+        setRes.data.forEach((r) => (obj[r.key] = r.value));
+        setSettings((prev) => ({ ...prev, ...obj }));
+      }
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ branches: bRes.data, categories: cRes.data?.map((x) => x.name), products: pRes.data, stocks: sRes.data, debtors: dRes.data, cards: cardRes.data, staffList: stRes.data }));
+    } catch (e) {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (cached) {
+        setBranches(cached.branches || []); setCategories(cached.categories || []);
+        setProducts(cached.products || []); setStocks(cached.stocks || []);
+        setDebtors(cached.debtors || []); setCards(cached.cards || []);
+        setStaffList(cached.staffList || []);
+        notify("Offline rejim: keshdan yuklandi", "warn");
+      }
+    }
+    setReady(true);
+  }
+
+  useEffect(() => {
+    loadAll();
+    const goOnline = () => { setOnline(true); syncOfflineQueue(); };
+    const goOffline = () => setOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+
+    const ch = window.sb.channel("salim_erp_realtime")
+      .on("postgres_changes", { event: "*", schema: "public", table: "branch_stocks" }, (p) => {
+        if (p.new) setStocks((prev) => {
+          const idx = prev.findIndex((x) => x.branch_id === p.new.branch_id && x.product_id === p.new.product_id);
+          if (idx >= 0) { const copy = [...prev]; copy[idx] = p.new; return copy; }
+          return [...prev, p.new];
+        });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "online_orders" }, (p) => {
+        if (p.eventType === "INSERT") { beep(950, 3); notify("🛍 Yangi onlayn buyurtma keldi!"); }
+        loadAll();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "debtors" }, () => {
+        window.sb.from("debtors").select("*").order("balance", { ascending: false }).then(({ data }) => data && setDebtors(data));
+      })
+      .subscribe();
+
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+      window.sb.removeChannel(ch);
+    };
+  }, []);
+
+  async function syncOfflineQueue() {
+    const q = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
+    if (!q.length) return;
+    for (const item of q) {
+      try {
+        if (item.type === "sale") {
+          await window.sb.from("sales").insert(item.sale);
+          for (const it of item.sale.items) {
+            await window.sb.rpc("adjust_branch_stock", { p_branch: item.sale.branch_id, p_product: it.id, p_delta: -it.qty });
+          }
+        }
+      } catch (e) {}
+    }
+    localStorage.setItem(OFFLINE_QUEUE_KEY, "[]");
+    setOfflineQueue([]);
+    notify("✅ Offline savdolar bazaga sinxronlandi!");
+    loadAll();
+  }
+
+  const getStockObj = (productId, branchId = activeBranchId) => {
+    return stocks.find((s) => s.branch_id === branchId && s.product_id === productId) || { stock: 0, reserved_qty: 0, custom_price: null };
+  };
+
+  async function autoFillProductFromBarcode(code) {
+    if (!code || code.length < 8) return;
+    try {
+      const r = await fetch(`https://openfoodfacts.org{code}.json`);
+      const j = await r.json();
+      if (j.status === 1 && j.product) {
+        const name = j.product.product_name_uz || j.product.product_name_ru || j.product.product_name || "";
+        const img = j.product.image_front_small_url || "";
+        if (name) {
+          setProdModal((prev) => ({ ...prev, name: prev.name || name, image: prev.image || img }));
+          notify("✨ Mahsulot nomi internetdan topildi!");
+        }
+      }
+    } catch (e) {}
+  }
+
+  const suggestedUpsell = useMemo(() => {
+    if (!cart.length || !sales.length) return [];
+    const cartIds = new Set(cart.map((c) => c.id));
+    const pairCounts = {};
+    sales.slice(0, 150).forEach((s) => {
+      const ids = (s.items || []).map((i) => i.id);
+      if (ids.some((id) => cartIds.has(id))) {
+        ids.forEach((id) => { if (!cartIds.has(id)) pairCounts[id] = (pairCounts[id] || 0) + 1; });
+      }
+    });
+    return Object.entries(pairCounts).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([id]) => products.find((p) => p.id === id)).filter(Boolean);
+  }, [cart, sales, products]);
+
+  const expiringProducts = useMemo(() => {
+    const alertDays = +settings.expiry_alert_days || 5;
+    return products.filter((p) => {
+      const d = daysUntilExpiry(p.expiry_date);
+      const st = getStockObj(p.id).stock;
+      return d !== null && d <= alertDays && st > 0;
+    });
+  }, [products, stocks, settings.expiry_alert_days, activeBranchId]);
+
+  async function applyAutoExpiryDiscount() {
+    const disc = +settings.auto_discount_percent || 20;
+    for (const p of expiringProducts) {
+      await window.sb.from("products").update({ discount_percent: disc }).eq("id", p.id);
+    }
+    notify(`🔥 ${expiringProducts.length} ta mahsulotga ${disc}% chegirma qo'llandi!`);
+    loadAll();
+  }
+
+  const transferSuggestions = useMemo(() => {
+    if (branches.length < 2) return [];
+    const list = [];
+    products.forEach((p) => {
